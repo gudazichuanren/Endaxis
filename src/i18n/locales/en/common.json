@@ -1,7 +1,7 @@
 {
   "teamScan": {
     "title": "Import team from screenshot",
-    "instructions": "Choose a full results screenshot. Review the four loadouts before applying them to the current scenario.",
+    "instructions": "Choose a landscape PNG, JPG/JPEG or WebP results screenshot with all four team cards fully visible on the right. A 1920 × 1080 original is recommended. Ultrawide screenshots are also supported. There is no fixed file size limit in MB.",
     "file": "Choose screenshot",
     "scanning": "Reading team…",
     "badLayout": "Could not locate four complete team cards. Choose a full screenshot of the results screen.",
