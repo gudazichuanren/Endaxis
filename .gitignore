@@ -35,6 +35,14 @@ __pycache__/
 
 # 每台开发机自己的路径、工作树、服务和连接信息。
 /.local/
+# 个人结算截图只用于本机回归。
+/tests/fixtures/team-screenshot/
+
+# AI 开发工具的本机配置和临时工作树
+/.codex/
+/.claude/settings.local.json
+/.claude/worktrees/
+/CLAUDE.local.md
 
 .eslintcache
 

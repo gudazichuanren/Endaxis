@@ -97,6 +97,7 @@ const emit = defineEmits<{
   reset: [];
   open: [];
   receive: [];
+  teamScreenshot: [];
   assetWorkspace: [];
   export: [];
   rename: [name: string];
@@ -211,12 +212,13 @@ function cancelRename(): void {
 }
 
 function runProjectAction(
-  action: 'open' | 'receive' | 'export' | 'reset' | 'assetWorkspace',
+  action: 'open' | 'receive' | 'teamScreenshot' | 'export' | 'reset' | 'assetWorkspace',
 ): void {
   projectMenuOpen.value = false;
   moreMenuOpen.value = false;
   if (action === 'open') emit('open');
   else if (action === 'receive') emit('receive');
+  else if (action === 'teamScreenshot') emit('teamScreenshot');
   else if (action === 'export') emit('export');
   else if (action === 'assetWorkspace') emit('assetWorkspace');
   else emit('reset');
@@ -651,6 +653,14 @@ onBeforeUnmount(() => {
               >
                 <EaImportIcon :size="14" />
                 <span>{{ labels.open }}</span>
+              </EaButton>
+              <EaButton
+                size="sm"
+                class="header-more-action header-project-action"
+                :disabled="configurationReadOnly"
+                @click="runProjectAction('teamScreenshot')"
+              >
+                <EaImportIcon :size="14" /><span>{{ t('teamScan.title') }}</span>
               </EaButton>
               <EaButton
                 size="sm"

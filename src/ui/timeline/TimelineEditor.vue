@@ -421,6 +421,7 @@ import {
   resolveOperatorSkillIcon,
 } from './library/operatorFormPresentation';
 import { useTimelineLoadoutEditor } from './library/useTimelineLoadoutEditor';
+import { applyScreenshotTeam, type MemberChoice } from './screenshot/teamBuild';
 import { embedProjectCodeInPng } from './pngProjectData';
 import { createProjectDocumentIdAllocator } from './projectDocumentIdAllocator';
 import {
@@ -622,6 +623,10 @@ const activeLoadoutBuildTab = ref<LoadoutBuildTab>('operator');
 const OperatorPanelDialog = defineLazyDialog(() => import('./library/OperatorPanelDialog.vue'));
 const OperatorPresetsDialog = defineLazyDialog(() => import('./library/OperatorPresetsDialog.vue'));
 const showOperatorPresets = ref(false);
+const TeamScreenshotDialog = defineLazyDialog(
+  () => import('./screenshot/TeamScreenshotDialog.vue'),
+);
+const showTeamScreenshot = ref(false);
 const OperatorPresetTransferDialog = defineLazyDialog(
   () => import('./library/OperatorPresetTransferDialog.vue'),
 );
@@ -1746,6 +1751,24 @@ async function openOperatorPresets(trackIndex?: TrackIndex): Promise<void> {
   });
 }
 
+async function openTeamScreenshot(): Promise<void> {
+  if (configurationReadOnly.value) return;
+  const targetId = activeProjectScenarioId.value;
+  await openAfterGameDataLoad(['operators', 'weapons', 'gears'], () => {
+    if (configurationReadOnly.value || activeProjectScenarioId.value !== targetId) return;
+    operatorDialogTrack.value = null;
+    showTeamScreenshot.value = true;
+  });
+}
+
+function applyTeamScreenshot(choices: MemberChoice[]): boolean {
+  const applied = commitScenario('importTeamScreenshot', current =>
+    applyScreenshotTeam(current, choices, editorGameDataRepository, () => ids.allocate('track')),
+  );
+  if (applied) clearTimelineSelection();
+  return applied;
+}
+
 function openTrackOperator(trackIndex: TrackIndex, event?: MouseEvent): void {
   if (event?.[primaryModifier().key]) {
     void openOperatorPresets(trackIndex);
@@ -1799,6 +1822,7 @@ function toggleMultiEnemy(): void {
   }));
 }
 watch(activeProjectScenarioId, () => {
+  showTeamScreenshot.value = false;
   enemyDetailOpen.value = false;
   monitoredEnemyId.value = firstScenarioEnemy(scenario.value).id;
 });
@@ -2142,8 +2166,12 @@ const mobileLibrary = computed<MobileLibraryEntry[]>(() =>
 const selectedConsumableUse = computed(() => {
   const id = selectedConsumableUseId.value;
   if (id === null) return null;
-  const use = scenario.value.markers.find(marker => marker.kind === 'consumableUse' && marker.id === id);
-  return use?.kind === 'consumableUse' ? { trackIndex: resolveScenarioMarkerTrack(scenario.value.tracks, use.owner), use } : null;
+  const use = scenario.value.markers.find(
+    marker => marker.kind === 'consumableUse' && marker.id === id,
+  );
+  return use?.kind === 'consumableUse'
+    ? { trackIndex: resolveScenarioMarkerTrack(scenario.value.tracks, use.owner), use }
+    : null;
 });
 const selectedLibraryEntry = computed(() => {
   const selection = selectedLibrarySkill.value;
@@ -2702,7 +2730,10 @@ function saveSkillGraphDefinition(
   );
   if (changed && definition !== target.definition) refreshSimulationAfterDefinitionChange();
 }
-type MarkerOfKind<K extends ScenarioMarkerDocument['kind']> = Extract<ScenarioMarkerDocument, { kind: K }>;
+type MarkerOfKind<K extends ScenarioMarkerDocument['kind']> = Extract<
+  ScenarioMarkerDocument,
+  { kind: K }
+>;
 const markersByTrack = computed(() => {
   const groups = scenario.value.tracks.map(() => ({
     controlSwitch: [] as MarkerOfKind<'controlSwitch'>[],
@@ -2714,9 +2745,15 @@ const markersByTrack = computed(() => {
     if (!hasOperatorOwner(marker)) continue;
     const group = groups[resolveScenarioMarkerTrack(scenario.value.tracks, marker.owner)]!;
     switch (marker.kind) {
-      case 'controlSwitch': group.controlSwitch.push(marker); break;
-      case 'dodge': group.dodge.push(marker); break;
-      case 'consumableUse': group.consumableUse.push(marker); break;
+      case 'controlSwitch':
+        group.controlSwitch.push(marker);
+        break;
+      case 'dodge':
+        group.dodge.push(marker);
+        break;
+      case 'consumableUse':
+        group.consumableUse.push(marker);
+        break;
       default:
         if (marker.owner.scope === 'operator') group.interactions.push(marker);
     }
@@ -2725,11 +2762,20 @@ const markersByTrack = computed(() => {
 });
 const selectedStoredMarker = computed(() => {
   const selected = selectedMarker.value;
-  return selected && scenario.value.markers.find(marker => marker.kind === selected.kind && marker.id === selected.id);
+  return (
+    selected &&
+    scenario.value.markers.find(
+      marker => marker.kind === selected.kind && marker.id === selected.id,
+    )
+  );
 });
 const selectedInteractionMarker = computed(() => {
   const marker = selectedStoredMarker.value;
-  return marker?.kind === 'pickup' || marker?.kind === 'operatorHit' || marker?.kind === 'comboCooldownControl' ? marker : null;
+  return marker?.kind === 'pickup' ||
+    marker?.kind === 'operatorHit' ||
+    marker?.kind === 'comboCooldownControl'
+    ? marker
+    : null;
 });
 function interactionMarkerTitle(marker: NonNullable<typeof selectedInteractionMarker.value>) {
   if (marker.kind === 'pickup' && marker.owner.scope === 'operator') {
@@ -2761,7 +2807,10 @@ const selectedDocumentMarker = computed(() => {
   const marker = selectedStoredMarker.value;
   if (marker?.kind === 'cycleBoundary') return marker;
   if (marker?.kind === 'controlSwitch' || marker?.kind === 'dodge')
-    return { ...marker, trackIndex: resolveScenarioMarkerTrack(scenario.value.tracks, marker.owner) };
+    return {
+      ...marker,
+      trackIndex: resolveScenarioMarkerTrack(scenario.value.tracks, marker.owner),
+    };
   if (selection?.kind !== 'simulationStart' && selection?.kind !== 'simulationEnd') return null;
   const frame =
     selection.kind === 'simulationStart'
@@ -5314,9 +5363,15 @@ function addConsumableFromDialog(consumableId: string): void {
   const target = consumableDialogTarget.value;
   if (target === null) return;
   const id = ids.allocate('consumableUse');
-  commitScenario('placeConsumableUse', current => appendScenarioMarker(current, {
-    kind: 'consumableUse', id, frame: target.frame, consumableId, owner: operatorOwner(current, target.trackIndex),
-  }));
+  commitScenario('placeConsumableUse', current =>
+    appendScenarioMarker(current, {
+      kind: 'consumableUse',
+      id,
+      frame: target.frame,
+      consumableId,
+      owner: operatorOwner(current, target.trackIndex),
+    }),
+  );
   consumableDialogTarget.value = null;
   selectedTrack.value = target.trackIndex;
   selectedConsumableUseId.value = id;
@@ -5596,10 +5651,7 @@ const pickupWarnings = computed(() => {
   const warnings = new Set<string>();
   if (scenario.value.battle.automaticPickup !== false) return warnings;
   for (const marker of markersOfKind(scenario.value, 'pickup')) {
-    if (
-      marker.owner.scope !== 'operator' ||
-      marker.frame > (simulationRun.value?.frame ?? -1)
-    )
+    if (marker.owner.scope !== 'operator' || marker.frame > (simulationRun.value?.frame ?? -1))
       continue;
     const { group } = marker;
     const owner =
@@ -7750,6 +7802,7 @@ function setMobileGuideFrame(frame: number | null): void {
         @select="selectScenario"
         @open="requestOpenProject"
         @receive="requestReceiveProject"
+        @team-screenshot="openTeamScreenshot"
         @asset-workspace="openAssetWorkspace"
         @export="openFileExport()"
         @reset="resetDialogVisible = true"
@@ -9347,6 +9400,8 @@ function setMobileGuideFrame(frame: number | null): void {
     v-if="operatorDialogTrack !== null"
     :visible="operatorDialogTrack !== null"
     :operators="editorGameDataRepository.getOperators()"
+    :can-import-team="!configurationReadOnly"
+    @import-team="openTeamScreenshot"
     :selected-slug="viewModel.tracks[operatorDialogTrack]?.operatorSlug ?? null"
     :selected-slugs="
       viewModel.tracks.flatMap(track => (track.operatorSlug === null ? [] : [track.operatorSlug]))
@@ -9462,6 +9517,13 @@ function setMobileGuideFrame(frame: number | null): void {
       />
     </template>
   </LoadoutBuildDialog>
+  <TeamScreenshotDialog
+    v-if="showTeamScreenshot"
+    :scenario="scenario"
+    :data="editorGameDataRepository"
+    :apply="applyTeamScreenshot"
+    @close="showTeamScreenshot = false"
+  />
   <OperatorPresetsDialog
     v-if="showOperatorPresets"
     :track="scenario.tracks[selectedTrack]"

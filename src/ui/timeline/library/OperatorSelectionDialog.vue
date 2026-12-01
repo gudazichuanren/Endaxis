@@ -35,12 +35,14 @@ const props = defineProps<{
   operators: readonly OperatorDefinition[];
   selectedSlug: string | null;
   selectedSlugs: readonly string[];
+  canImportTeam?: boolean;
 }>();
 
 const emit = defineEmits<{
   close: [];
   select: [slug: string];
   clear: [];
+  importTeam: [];
 }>();
 
 const { t, locale } = useI18n({ useScope: 'global' });
@@ -143,6 +145,9 @@ function clear(): void {
     >
       <div class="selector-header">
         <div class="header-left-group">
+          <EaButton v-if="canImportTeam" @click="emit('importTeam')">
+            {{ t('teamScan.title') }}
+          </EaButton>
           <EaInput
             v-model="searchQuery"
             :placeholder="t('timelineGrid.operatorDialog.searchPlaceholder')"

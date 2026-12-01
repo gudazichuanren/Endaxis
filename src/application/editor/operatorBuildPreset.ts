@@ -23,18 +23,18 @@ export function captureOperatorBuild(track: TrackDocument): OperatorBuildPreset[
 }
 
 /** 整套替换构筑；复制输入保证预设、当前方案和撤销快照互不影响。 */
-export function applyOperatorBuildPreset(
+export function replaceTrackBuild(
   scenario: ScenarioDocument,
   trackIndex: TrackIndex,
-  preset: OperatorBuildPreset,
+  source: OperatorBuildPreset['build'],
   gameData: GameDataRepository,
 ): ScenarioDocument {
   const track = scenario.tracks[trackIndex];
-  if (!track?.operator || track.operator.operatorSlug !== preset.build.operator.operatorSlug) {
+  if (!track?.operator || track.operator.operatorSlug !== source.operator.operatorSlug) {
     throw new Error('Preset operator does not match the selected track');
   }
   if (scenario.inheritance !== undefined) throw new Error('Inherited configuration is read-only');
-  const build: OperatorBuildPreset['build'] = JSON.parse(JSON.stringify(preset.build));
+  const build: OperatorBuildPreset['build'] = JSON.parse(JSON.stringify(source));
   const definition = gameData.getOperator(build.operator.operatorSlug);
   if (!definition) throw new Error(`Missing operator: ${build.operator.operatorSlug}`);
   const maximum =
@@ -54,7 +54,16 @@ export function applyOperatorBuildPreset(
           : Math.min(track.initialState.ultimateEnergy, maximum),
     },
   };
-  const result = { ...scenario, tracks };
+  return { ...scenario, tracks };
+}
+
+export function applyOperatorBuildPreset(
+  scenario: ScenarioDocument,
+  trackIndex: TrackIndex,
+  preset: OperatorBuildPreset,
+  gameData: GameDataRepository,
+): ScenarioDocument {
+  const result = replaceTrackBuild(scenario, trackIndex, preset.build, gameData);
   // 复用正式构筑解析，缺失资源或不兼容装备不能部分应用。
   resolveScenarioBuilds(result, gameData);
   return result;
